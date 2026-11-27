@@ -23,6 +23,13 @@ const PRIORITY_CONFIG = {
   "High":   { color: "#dc2626", bg: "rgba(239,68,68,0.1)"  },
 };
 
+// ── AI check result colours (same scheme as the super admin view) ──
+const AI_CONFIG = {
+  "Genuine":    { color: "#2e7d32", bg: "#e8f5e9", border: "rgba(46,125,50,0.25)" },
+  "Suspicious": { color: "#e65100", bg: "#fff3e0", border: "rgba(230,81,0,0.25)" },
+  "Spam":       { color: "#c62828", bg: "#ffebee", border: "rgba(198,40,40,0.25)" },
+};
+
 const ALLOWED_STATUSES = [
   "Pending", "Under Review", "Assigned",
   "In Progress", "Resolved", "Closed", "Rejected",
@@ -53,6 +60,34 @@ function PriorityBadge({ priority }) {
       color: cfg.color, background: cfg.bg,
     }}>
       {priority}
+    </span>
+  );
+}
+
+// Confidence arrives as a percentage (e.g. 97.13); also accept a 0–1 value
+function formatConfidence(value) {
+  if (typeof value !== "number" || Number.isNaN(value)) return null;
+  const pct = value <= 1 ? value * 100 : value;
+  return `${Math.round(pct)}%`;
+}
+
+// Shows nothing for complaints that have no AI result
+function AiBadge({ prediction, confidence }) {
+  const cfg = AI_CONFIG[prediction];
+  if (!cfg) return null;
+  const pct = formatConfidence(confidence);
+  return (
+    <span
+      title="Automatic AI check of the complaint text"
+      style={{
+        padding: "3px 10px", borderRadius: 9999, fontSize: 11,
+        fontWeight: 700, letterSpacing: "0.03em",
+        color: cfg.color, background: cfg.bg,
+        border: `1px solid ${cfg.border}`,
+        whiteSpace: "nowrap",
+      }}
+    >
+      AI: {prediction}{pct ? ` (${pct})` : ""}
     </span>
   );
 }
@@ -418,6 +453,7 @@ export default function EditFeedback() {
                                                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
                                                         <StatusBadge status={complaint.status} />
                                                         <PriorityBadge priority={complaint.priority} />
+                                                        <AiBadge prediction={complaint.aiPrediction} confidence={complaint.aiConfidence} />
                                                     </div>
 
                                                     <span className="complaint-date">
@@ -522,6 +558,33 @@ export default function EditFeedback() {
                             <div className="modal-meta-info">
                                 <span>Submitted: {new Date(selectedComplaint.createdAt).toLocaleString()}</span>
                                 <span>Dept: {selectedComplaint.departmentAssigned || "—"}</span>
+                            </div>
+
+                            {/* ── AI check ── */}
+                            <div className="response-card" style={{ marginBottom: 20 }}>
+                                <div className="response-question">AI check</div>
+                                {AI_CONFIG[selectedComplaint.aiPrediction] ? (
+                                    <>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                                            <AiBadge
+                                                prediction={selectedComplaint.aiPrediction}
+                                                confidence={selectedComplaint.aiConfidence}
+                                            />
+                                            {selectedComplaint.aiReason && (
+                                                <span style={{ fontSize: 13, color: "#64748b" }}>
+                                                    Reason: {selectedComplaint.aiReason}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p style={{ margin: "10px 0 0", fontSize: 12, color: "#94a3b8" }}>
+                                            An automatic estimate from the complaint text. Read the answers below before rejecting a complaint.
+                                        </p>
+                                    </>
+                                ) : (
+                                    <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
+                                        No AI result for this complaint. It was submitted before the AI check was set up, or the check failed at the time.
+                                    </p>
+                                )}
                             </div>
 
                             {/* ── Answer cards ── */}
