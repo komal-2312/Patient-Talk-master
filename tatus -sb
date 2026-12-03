@@ -1,0 +1,20 @@
+*   [33m51a14fa[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Merge pull request #1 from feature/ai-complaint-authenticity
+[31m|[m[32m\[m  
+[31m|[m *   [33m35d042c[m[33m ([m[1;31morigin/feature/ai-complaint-authenticity[m[33m)[m Merge remote-tracking branch 'origin/main' into feature/ai-complaint-authenticity sh: line 1: wq: command not found
+[31m|[m [33m|[m[31m\[m  
+[31m|[m [33m|[m[31m/[m  
+[31m|[m[31m/[m[33m|[m   
+* [33m|[m [33m1de9ab6[m Password change email
+* [33m|[m [33m54b436c[m update password for contact person
+* [33m|[m [33m91e0990[m Added hospital QR
+* [33m|[m [33m09745e2[m Add contact person authentication and QR scanner improvements
+[34m|[m * [33m657229d[m Finalize ML complaint analysis integration
+[34m|[m * [33ma61aabc[m Expand AI complaint classification templates
+[34m|[m * [33m1876dbb[m Add AI complaint authenticity detection module
+[34m|[m[34m/[m  
+* [33m11e4bc6[m Fix: Resolve "Unexpected end of JSON input" errors in Contact Person and Admin modules
+* [33m01b6033[m Add comprehensive error analysis and fixes documentation
+* [33m782b46b[m Contact login module
+* [33m7306487[m Complaint Tracking
+* [33m9e83eb7[m Added frontend integration
+* [33mba7a455[m commit
