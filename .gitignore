@@ -64,3 +64,5 @@ __pycache__/
 
 # Generated datasets
 backend/ml/datasets/*.csv
+# Salesforce local files
+.sf/
