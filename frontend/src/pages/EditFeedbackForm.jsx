@@ -607,7 +607,12 @@ export default function EditFeedback() {
                                                 </div>
                                             )}
                                             {r.answerType === "image" && r.mediaUrl && (
-                                                <img src={`${BACKENDURL}${r.mediaUrl}`} alt="Feedback" className="ans-media" onClick={() => window.open(`${BACKENDURL}${r.mediaUrl}`, "_blank")} />
+                                                <img
+                                                    src={r.mediaUrl.startsWith("data:") ? r.mediaUrl : `${BACKENDURL}${r.mediaUrl}`}
+                                                    alt="Feedback"
+                                                    className="ans-media"
+                                                    onClick={() => !r.mediaUrl.startsWith("data:") && window.open(`${BACKENDURL}${r.mediaUrl}`, "_blank")}
+                                                />
                                             )}
                                             {r.answerType === "video" && r.mediaUrl && (
                                                 <video controls src={`${BACKENDURL}${r.mediaUrl}`} className="ans-media" />

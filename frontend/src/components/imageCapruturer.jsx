@@ -20,17 +20,24 @@ export default function useImageCapture() {
   };
 
   const capture = async () => {
-    if (!videoRef.current) throw new Error("Camera not ready");
+    const v = videoRef.current;
+    // videoWidth is 0 until the camera has delivered a frame (slow on phones)
+    if (!v || !v.videoWidth) throw new Error("Camera not ready");
 
+    // Downscale to max 1024px wide and encode as JPEG so the photo is small
+    // enough to be stored directly in MongoDB (see submitFeedbackForUser)
+    const scale = Math.min(1, 1024 / v.videoWidth);
     const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
+    canvas.width = Math.round(v.videoWidth * scale);
+    canvas.height = Math.round(v.videoHeight * scale);
+    canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
 
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(videoRef.current, 0, 0);
-
-    return new Promise((resolve) => {
-      canvas.toBlob(resolve, "image/png");
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("Capture failed"))),
+        "image/jpeg",
+        0.8
+      );
     });
   };
 

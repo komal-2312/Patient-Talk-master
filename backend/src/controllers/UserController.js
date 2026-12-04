@@ -93,11 +93,21 @@ async function submitFeedbackForUser(req, res) {
             });
         }
 
-        // Map uploaded files by fieldname
+        // Map uploaded files by fieldname.
+        // Images are stored in MongoDB as a data URI so they survive restarts of
+        // hosts with a temporary disk; audio/video (and oversized images) stay on disk.
+        const fs = require("fs");
+        const MAX_DB_IMAGE_BYTES = 3 * 1024 * 1024;
         const fileMap = {};
-        (req.files || []).forEach((file) => {
-            fileMap[file.fieldname] = `/uploads/${file.destination.split("uploads/")[1]}/${file.filename}`;
-        });
+        for (const file of req.files || []) {
+            if (file.mimetype.startsWith("image/") && file.size <= MAX_DB_IMAGE_BYTES) {
+                const base64 = fs.readFileSync(file.path).toString("base64");
+                fileMap[file.fieldname] = `data:${file.mimetype};base64,${base64}`;
+                fs.unlink(file.path, () => {}); // temp disk copy no longer needed
+            } else {
+                fileMap[file.fieldname] = `/uploads/${file.destination.split("uploads/")[1]}/${file.filename}`;
+            }
+        }
 
         const formattedResponses = responses.map((r) => {
             const qMatch = feedback.questions.find((quest) => String(quest._id) === String(r.questionId));
