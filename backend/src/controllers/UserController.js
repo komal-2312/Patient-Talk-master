@@ -8,18 +8,59 @@ const nodemailer = require('nodemailer'); //TEMP
 const { log } = require("console");
 
 // ── Lightweight keyword dictionary, fallback before real ML ──
+const CLEANLINESS_KEYWORDS = ["dirty", "clean", "cleaning", "cleaned", "unclean", "smell", "smelly", "stink", "stinking", "foul", "odour", "odor", "trash", "garbage", "waste", "dustbin", "dust", "dusty", "washroom", "toilet", "bathroom", "restroom", "urinal", "hygiene", "unhygienic", "mess", "messy", "floor", "stain", "stained", "bedsheet", "linen", "pillow", "cockroach", "rat", "mosquito", "insect", "flies", "spit", "mop", "soap", "sanitizer"];
+const EMERGENCY_KEYWORDS = ["emergency", "urgent", "accident", "injury", "injured", "bleeding", "blood loss", "pain", "chest pain", "ambulance", "critical", "er", "casualty", "trauma", "unconscious", "fainted", "heart attack", "stroke", "breathing", "breathless", "burn", "fracture", "snake bite", "poison", "seizure", "stretcher"];
+const PHARMACY_KEYWORDS = ["medicine", "medication", "pharmacy", "pharmacist", "drug", "prescription", "tablet", "pills", "dose", "syrup", "capsule", "chemist", "out of stock", "expired", "ointment", "inhaler", "insulin", "generic"];
+const BILLING_KEYWORDS = ["bill", "billing", "payment", "pay", "paid", "charge", "charged", "invoice", "refund", "money", "overcharged", "insurance", "cost", "price", "fee", "fees", "receipt", "cashless", "deposit", "discount", "cash", "card", "upi", "claim", "tpa", "estimate", "amount"];
+const OPD_KEYWORDS = ["opd", "outpatient", "appointment", "consultation", "consult", "doctor", "checkup", "waiting", "wait", "token", "queue", "registration", "follow up", "specialist", "physician", "diagnosis", "fever", "cough"];
+const LAB_KEYWORDS = ["lab", "laboratory", "pathology", "blood test", "sample", "report", "urine", "test result"];
+const RADIOLOGY_KEYWORDS = ["radiology", "x-ray", "xray", "mri", "ct scan", "scan", "ultrasound", "sonography"];
+const RECEPTION_KEYWORDS = ["reception", "receptionist", "front desk", "enquiry", "inquiry", "registration", "token", "admission"];
+const FOOD_KEYWORDS = ["food", "meal", "canteen", "cafeteria", "tea", "coffee", "breakfast", "lunch", "dinner", "snacks"];
+const NURSING_KEYWORDS = ["nurse", "nursing", "sister", "injection", "drip", "saline", "dressing", "call bell", "bp"];
+const SECURITY_KEYWORDS = ["security", "guard", "parking", "vehicle", "theft", "stolen", "lost"];
+const MAINTENANCE_KEYWORDS = ["ac", "fan", "light", "lift", "elevator", "broken", "leak", "leaking", "plumbing", "electricity", "power cut", "wifi", "tv", "water supply", "wheelchair"];
+const ICU_KEYWORDS = ["icu", "ventilator", "oxygen", "monitor", "intensive care"];
+const WARD_KEYWORDS = ["ward", "bed", "admitted", "room", "discharge", "visitor", "visiting hours"];
+
+// Keys are department (form) names in lowercase. A form gets the keywords of
+// every key that appears as a whole word in its name, e.g. "Pharmacy Dept" → pharmacy.
 const DEPARTMENT_KEYWORDS = {
-  cleanliness: ["dirty", "clean", "smell", "trash", "garbage", "washroom", "toilet", "bathroom", "hygiene", "stink", "mess", "floor", "unclean"],
-  "emergency department": ["emergency", "urgent", "accident", "bleeding", "pain", "ambulance", "critical", "er", "casualty"],
-  pharmacy: ["medicine", "medication", "pharmacy", "drug", "prescription", "tablet", "pills", "dose"],
-  billing: ["bill", "billing", "payment", "charge", "invoice", "refund", "money", "overcharged", "insurance", "cost"],
-  "outpatient department": ["opd", "outpatient", "appointment", "consultation", "doctor", "checkup", "waiting"],
+  cleanliness: CLEANLINESS_KEYWORDS, hygiene: CLEANLINESS_KEYWORDS, hygine: CLEANLINESS_KEYWORDS, housekeeping: CLEANLINESS_KEYWORDS, sanitation: CLEANLINESS_KEYWORDS,
+  "emergency department": EMERGENCY_KEYWORDS, emergency: EMERGENCY_KEYWORDS, casualty: EMERGENCY_KEYWORDS, trauma: EMERGENCY_KEYWORDS,
+  pharmacy: PHARMACY_KEYWORDS, medical: PHARMACY_KEYWORDS, chemist: PHARMACY_KEYWORDS,
+  billing: BILLING_KEYWORDS, accounts: BILLING_KEYWORDS, cashier: BILLING_KEYWORDS, insurance: BILLING_KEYWORDS,
+  "outpatient department": OPD_KEYWORDS, outpatient: OPD_KEYWORDS, opd: OPD_KEYWORDS, consultation: OPD_KEYWORDS,
+  laboratory: LAB_KEYWORDS, lab: LAB_KEYWORDS, pathology: LAB_KEYWORDS,
+  radiology: RADIOLOGY_KEYWORDS, imaging: RADIOLOGY_KEYWORDS,
+  reception: RECEPTION_KEYWORDS, "front desk": RECEPTION_KEYWORDS, admission: RECEPTION_KEYWORDS,
+  cafeteria: FOOD_KEYWORDS, canteen: FOOD_KEYWORDS, food: FOOD_KEYWORDS, kitchen: FOOD_KEYWORDS,
+  nursing: NURSING_KEYWORDS,
+  security: SECURITY_KEYWORDS, parking: SECURITY_KEYWORDS,
+  maintenance: MAINTENANCE_KEYWORDS, facilities: MAINTENANCE_KEYWORDS, infrastructure: MAINTENANCE_KEYWORDS,
+  icu: ICU_KEYWORDS, "intensive care": ICU_KEYWORDS,
+  ward: WARD_KEYWORDS, ipd: WARD_KEYWORDS, inpatient: WARD_KEYWORDS,
   others: [],
 };
 
+// Forms with these names are never scored; they are suggested only when nothing else matches
+const OTHERS_FORM_NAMES = new Set(["others", "other", "others department", "other department", "general", "miscellaneous"]);
+
+// Whole-word match (plural-aware) so "er" does not match "water" and "rat" does not match "rate"
+function containsKeyword(text, keyword) {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}(?:s|es)?\\b`, "i").test(text);
+}
+
 function extractKeywordsFromQuestions(questions) {
   if (!Array.isArray(questions)) return [];
-  const stopWords = new Set(["the", "a", "an", "is", "of", "for", "and", "to", "your", "you", "in", "on", "with", "was", "were", "did", "how"]);
+  // Common words from typical form questions ("Describe your issue in detail") that say nothing about the department
+  const stopWords = new Set(["the", "a", "an", "is", "of", "for", "and", "to", "your", "you", "in", "on", "with", "was", "were", "did", "how",
+    "are", "our", "this", "that", "there", "any", "all", "does", "what", "when", "where", "who", "which", "why", "would", "could", "please",
+    "describe", "detail", "details", "issue", "issues", "problem", "specify", "type", "occur", "occurred", "serious", "rate", "rating",
+    "long", "today", "visit", "visited", "experience", "overall", "hospital", "feedback", "quickly", "properly", "helpful", "smooth",
+    "process", "take", "took", "get", "got", "see", "seeing", "before", "after", "about", "receive", "received", "available",
+    "immediately", "interaction", "behavior", "behaviour", "staff", "time", "explained"]);
   const words = new Set();
   questions.forEach(q => {
     if (!q.text) return;
@@ -35,15 +76,17 @@ function extractKeywordsFromQuestions(questions) {
 
 function scoreDepartment(complaintText, feedbackName, questions) {
   const text = complaintText.toLowerCase();
-  const key = feedbackName.toLowerCase().trim();
+  const name = feedbackName.toLowerCase().trim();
 
-  const hardcoded = DEPARTMENT_KEYWORDS[key] || [];
+  const hardcoded = Object.keys(DEPARTMENT_KEYWORDS)
+    .filter(key => containsKeyword(name, key))
+    .flatMap(key => DEPARTMENT_KEYWORDS[key]);
   const derived = extractKeywordsFromQuestions(questions);
   const allKeywords = new Set([...hardcoded, ...derived]);
 
   let score = 0;
   allKeywords.forEach(kw => {
-    if (text.includes(kw)) score += 1;
+    if (containsKeyword(text, kw)) score += 1;
   });
   return score;
 }
@@ -205,7 +248,10 @@ async function suggestDepartmentForUser(req, res) {
             isDeleted: false,
         }).select("feedback_name questions logo_png");
 
-        const scored = feedbacks.map(f => ({
+        const isOthersForm = f => OTHERS_FORM_NAMES.has(f.feedback_name.toLowerCase().trim());
+        const othersForm = feedbacks.find(isOthersForm);
+
+        const scored = feedbacks.filter(f => !isOthersForm(f)).map(f => ({
             feedbackId: f._id,
             feedback_name: f.feedback_name,
             logo_png: f.logo_png,
@@ -215,6 +261,16 @@ async function suggestDepartmentForUser(req, res) {
         scored.sort((a, b) => b.score - a.score);
 
         const matches = scored.filter(s => s.score > 0);
+
+        // No department matched → suggest the hospital's "Others" form, if it has one
+        if (matches.length === 0 && othersForm) {
+            return res.status(200).json({
+                success: true,
+                data: [{ feedbackId: othersForm._id, feedback_name: othersForm.feedback_name, logo_png: othersForm.logo_png, score: 0 }],
+                topMatch: othersForm._id,
+                fallback: true,
+            });
+        }
 
         return res.status(200).json({
             success: true,
